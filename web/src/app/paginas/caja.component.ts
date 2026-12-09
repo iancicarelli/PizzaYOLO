@@ -21,6 +21,11 @@ export class CajaComponent {
   protected readonly error = signal('');
 
   protected readonly mesasOcupadas = computed(() => this.srv.mesas().filter((m) => m.ocupada));
+  /** La cuenta en pantalla es la de la mesa elegida: solo entonces se puede cobrar. */
+  protected readonly cuentaVigente = computed(() => {
+    const cuenta = this.cuenta();
+    return cuenta !== null && cuenta.numeroMesa === this.mesaSeleccionada();
+  });
   /** Pedidos de la mesa elegida que todavía no están listos (impiden el cobro). */
   protected readonly sinTerminar = computed(() =>
     this.srv.pedidos().filter((p) => p.numeroMesa === this.mesaSeleccionada() && p.estado !== 'Listo'));
@@ -38,7 +43,9 @@ export class CajaComponent {
 
   protected async elegirMesa(numero: number): Promise<void> {
     this.mesaSeleccionada.set(numero);
+    this.cuenta.set(null); // no mostrar la cuenta de la mesa anterior mientras carga la nueva
     this.pago.set(null);
+    this.error.set('');
     this.detenerConsultaBoleta();
     await this.cargarCuenta();
   }
@@ -46,10 +53,14 @@ export class CajaComponent {
   private async cargarCuenta(): Promise<void> {
     const mesa = this.mesaSeleccionada();
     if (mesa === null) return;
-    this.error.set('');
     try {
-      this.cuenta.set(await this.srv.obtenerCuenta(mesa));
+      const cuenta = await this.srv.obtenerCuenta(mesa);
+      // Si mientras tanto se eligió otra mesa, esta respuesta llegó atrasada: se ignora.
+      if (mesa !== this.mesaSeleccionada()) return;
+      this.cuenta.set(cuenta);
+      this.error.set('');
     } catch (e) {
+      if (mesa !== this.mesaSeleccionada()) return;
       this.cuenta.set(null);
       this.error.set((e as Error).message);
     }
@@ -57,7 +68,7 @@ export class CajaComponent {
 
   protected async cobrar(): Promise<void> {
     const mesa = this.mesaSeleccionada();
-    if (mesa === null) return;
+    if (mesa === null || !this.cuentaVigente()) return;
     this.cobrando.set(true);
     this.error.set('');
     try {

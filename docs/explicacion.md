@@ -131,13 +131,18 @@ Ice cierra las conexiones inactivas. Para que la conexión del callback no se ci
 
 - `Main.java`: lee la configuración, publica el servant y espera. El *shutdown hook* apaga Ice
   cuando Docker envía SIGTERM.
-- `ServicioBoletasI.java`: `emitir` usa `ConcurrentHashMap.computeIfAbsent(pagoId, …)`, que es
-  atómico: aunque lleguen dos llamadas simultáneas para el mismo pago, se genera **una sola**
-  boleta con un solo folio, y las llamadas siguientes devuelven el mismo texto.
+- `ServicioBoletasI.java`: el **folio de la boleta es el `pagoId`**. Ese número lo asigna
+  PostgreSQL en el servidor, es único y no depende de la memoria del proceso Java: aunque el
+  servicio se reinicie, nunca repite un folio y un mismo pago siempre recibe el mismo. (Antes se
+  usaba un contador en memoria que volvía a 1 al reiniciar; el contrato Slice no cambió, porque
+  `emitir` ya recibe el `pagoId`.)
+- `emitir` usa `ConcurrentHashMap.computeIfAbsent(pagoId, …)`, que es atómico: aunque lleguen
+  dos llamadas simultáneas para el mismo pago, se genera **una sola** boleta y las llamadas
+  siguientes devuelven el mismo texto.
 - `FormatoBoleta.java`: arma el texto (montos en formato chileno, leyenda "Sin validez tributaria").
 
-Ese registro vive en memoria. La copia que vale es la que guarda el servidor en `pagos`: una
-vez guardada, el servidor no vuelve a pedirla.
+El mapa de boletas emitidas vive en memoria. La copia que vale es la que guarda el servidor en
+`pagos`: una vez guardada, el servidor no vuelve a pedirla.
 
 ## 6. Front Angular (`web/`)
 
@@ -160,6 +165,11 @@ solo existe en Node.js.
 usa Ice. Expone:
 
 - Señales (*signals*) de solo lectura: `conectado`, `menu`, `mesas`, `pedidos`.
+- La ocupación de cada mesa (`mesas`) se **calcula con la misma lista de pedidos** que muestran
+  las pantallas (ocupada = tiene pedidos sin pagar, la misma regla del servidor). Del servidor
+  solo se piden los números de mesa al conectar. Así la marca "ocupada" nunca contradice los
+  pedidos visibles. Antes se pedía `obtenerMesas` tras cada aviso, y una respuesta atrasada o
+  desordenada podía mostrar una mesa "libre" con pedidos en la lista.
 - `cambios`: un observable con cada pedido que avisa el servidor (el garzón lo usa para los
   avisos de pedido listo y la caja para refrescar la cuenta).
 - Métodos que devuelven promesas con tipos simples (`modelos.ts`) y convierten las
@@ -185,13 +195,21 @@ archivos usan el formato `clave=valor` de Ice y se cargan en un objeto `Ice.Prop
 
 ### Pantallas
 
-- **Garzón:** elige mesa, agrega platos, ajusta cantidades y envía. El `solicitudId` del pedido
-  en armado se conserva hasta que el envío funcione, así que reenviar no duplica nada. Muestra
-  avisos flotantes cuando un pedido pasa a *Listo*.
+- **Garzón:** elige mesa, agrega platos, ajusta cantidades y envía. El `solicitudId` identifica
+  un borrador exacto (mesa y platos): se conserva si se reenvía el mismo borrador, así que
+  reenviar no duplica nada, y se renueva cuando el borrador cambia. Si un envío pierde su
+  respuesta y el garzón cambia de mesa, el reenvío crea el pedido en la mesa nueva en vez de
+  devolver el de la anterior. El resaltado de la mesa elegida y la lista "Pedidos sin pagar de la
+  mesa" salen de la misma señal (`mesaSeleccionada`), y los botones de mesa no tienen la
+  transición de color de Bootstrap, así que el resaltado cambia en el mismo instante que la
+  lista. Muestra avisos flotantes cuando un pedido pasa a *Listo*.
 - **Cocina:** tres columnas calculadas desde `pedidos()`. El botón solo invoca `cambiarEstado`;
   la tarjeta cambia de columna cuando llega el callback.
-- **Caja:** mesas ocupadas, cuenta y cobro. Si la boleta queda pendiente, consulta
-  `obtenerBoleta` cada `Web.ReintentoMs` hasta que aparezca.
+- **Caja:** mesas ocupadas, cuenta y cobro. Al cambiar de mesa, la cuenta anterior se borra
+  y se muestra "Cargando la cuenta…". *Cobrar mesa* solo se habilita cuando la cuenta mostrada es
+  la de la mesa elegida (`cuentaVigente`). Si llega tarde la respuesta de una mesa que ya no
+  está elegida, se ignora. Mientras se cobra no se puede cambiar de mesa. Si la boleta queda
+  pendiente, consulta `obtenerBoleta` cada `Web.ReintentoMs` hasta que aparezca.
 
 ## 7. Base de datos (`db/`)
 
@@ -224,15 +242,18 @@ archivos usan el formato `clave=valor` de Ice y se cargan en un objeto `Ice.Prop
 - Las pruebas de navegador usan Chromium (Playwright). Como el front se conecta al host de la
   URL, `socat` reenvía `localhost:8080 → web` y `localhost:10000 → servidor`. Matar `socat`
   simula que se corta la red del navegador.
+- `RetenedorRespuestas` intercepta el WebSocket de Ice de una página y retiene respuestas del
+  servidor (mensajes Ice de tipo 2, según el byte 8 de la cabecera). Así se simulan respuestas
+  lentas, perdidas o desordenadas sin tocar el código de la aplicación.
 - `tests/ejecutar.sh` levanta un proyecto de compose aparte, ejecuta todo y lo elimina.
 
 ## 10. Límites conocidos
 
 - Los observadores viven en memoria: al reiniciarse el servidor, la lista empieza vacía y cada
   navegador vuelve a suscribirse al reconectar (lo hace solo).
-- El registro de boletas del servicio Java vive en memoria. Si se reinicia justo después de
-  emitir una boleta cuya respuesta no alcanzó a llegar, al reintentar emitirá otra con otro folio.
-  Para el servidor sigue habiendo una sola boleta por pago, porque guarda solo la primera.
+- El mapa de boletas del servicio Java vive en memoria. Si se reinicia justo después de emitir
+  una boleta cuya respuesta no alcanzó a llegar, al reintentar genera el texto de nuevo, con el
+  **mismo folio** (el `pagoId`) pero otra hora. El servidor guarda solo el primer texto que recibe.
 - Navegadores como Chrome retrasan los temporizadores de pestañas en segundo plano. Si eso
   atrasa los heartbeats más de 60 s, el servidor cierra la conexión y la pantalla se reconecta.
 - Sin autenticación ni TLS (fuera de alcance).
@@ -273,7 +294,9 @@ a la vez. Comprobamos que la prueba falla si se quitan los `FOR UPDATE`.
 **¿Para qué sirve `solicitudId`?**
 Si el navegador envía un pedido y la respuesta se pierde (por ejemplo, se cae la conexión), no
 sabe si el pedido se creó. Reenvía con el mismo UUID; el servidor lo encuentra
-(`UNIQUE` + `ON CONFLICT DO NOTHING`) y devuelve el pedido existente en vez de crear otro.
+(`UNIQUE` + `ON CONFLICT DO NOTHING`) y devuelve el pedido existente en vez de crear otro. Si el
+garzón cambia la mesa o los platos antes de reenviar, es otro pedido y se genera otro UUID
+(lo prueba `test_garzon_reenvio_tras_cambiar_de_mesa_crea_el_pedido_en_la_mesa_nueva`).
 
 **Python tiene GIL. ¿Sirve de algo el thread pool?**
 El GIL se libera durante la entrada/salida (consultas a PostgreSQL, red), que es casi todo el
@@ -295,6 +318,18 @@ de 3 s. Lo prueban `test_boletas_caido…`, `test_boletas_colgado…` y, desde l
 En Java, `computeIfAbsent` sobre un `ConcurrentHashMap` genera la boleta una sola vez por
 `pagoId`; las llamadas repetidas devuelven el mismo texto. En el servidor, `guardar_boleta`
 solo escribe si `texto_boleta IS NULL`.
+
+**¿Por qué el folio es el `pagoId` y no un contador del servicio Java?**
+Un contador en memoria vuelve a 1 cada vez que el servicio se reinicia y repite folios. El
+`pagoId` lo genera la secuencia de PostgreSQL: es único, persistente y el servidor ya lo envía
+en `emitir`, así que no hubo que cambiar el contrato Slice. Lo prueba
+`test_folio_es_el_pago_y_no_se_repite_tras_reiniciar_boletas`, que reinicia el contenedor.
+
+**¿Cómo evitan que la caja cobre una mesa mostrando la cuenta de otra?**
+Al elegir una mesa se borra la cuenta anterior; cada respuesta se compara con la mesa elegida
+en ese momento y se descarta si llegó atrasada; y el botón *Cobrar mesa* solo se habilita si la
+cuenta en pantalla es de la mesa elegida. Las pruebas retienen respuestas del servidor en el
+WebSocket (`RetenedorRespuestas`) para reproducir esos atrasos de forma exacta.
 
 **Si se reinicia el servidor, ¿qué se pierde?**
 Nada de los datos: pedidos, pagos y boletas pendientes están en PostgreSQL. Se pierde la lista

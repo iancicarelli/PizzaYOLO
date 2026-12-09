@@ -81,7 +81,8 @@ desde `docker-compose.yml` (`--Servidor.Endpoints=...`, `--Boletas.Proxy=...`).
 Corren en un proyecto de compose aparte (`restaurante-pruebas`), con su propia base de datos y
 sin publicar puertos, así que no interfieren con la demo. Incluyen reglas de negocio,
 concurrencia, callbacks, cliente caído, servicio de boletas caído o colgado, reinicio del
-servidor y pruebas con un navegador Chromium real. Resultados: `docs/resultados_pruebas.md`.
+servidor y pruebas con un navegador Chromium real (51 en total). Resultados:
+`docs/resultados_pruebas.md`; capturas de pantalla: `docs/capturas/`.
 
 ## Guion de la demo (con fallas)
 

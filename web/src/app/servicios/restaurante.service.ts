@@ -36,16 +36,24 @@ class ObservadorI extends R.Observador {
 export class RestauranteService {
   private readonly _conectado = signal(false);
   private readonly _menu = signal<Plato[]>([]);
-  private readonly _mesas = signal<Mesa[]>([]);
+  private readonly _numerosMesa = signal<number[]>([]);
   private readonly _pedidos = signal<Map<number, Pedido>>(new Map());
   private readonly _cambios = new Subject<Pedido>();
 
   /** true mientras haya conexión y suscripción activas con el servidor. */
   readonly conectado = this._conectado.asReadonly();
   readonly menu = this._menu.asReadonly();
-  readonly mesas = this._mesas.asReadonly();
   /** Pedidos no pagados, ordenados por número. */
   readonly pedidos = computed(() => [...this._pedidos().values()].sort((a, b) => a.id - b.id));
+  /**
+   * Mesas con su ocupación. Se calcula con la misma lista de pedidos que muestran
+   * las pantallas (regla del servidor: ocupada = tiene pedidos sin pagar), así la
+   * marca "ocupada" nunca contradice los pedidos visibles, aunque una respuesta se atrase.
+   */
+  readonly mesas = computed<Mesa[]>(() => {
+    const ocupadas = new Set(this.pedidos().map((p) => p.numeroMesa));
+    return this._numerosMesa().map((numero) => ({ numero, ocupada: ocupadas.has(numero) }));
+  });
   /** Cada pedido que el servidor avisa que cambió. */
   readonly cambios: Observable<Pedido> = this._cambios.asObservable();
 
@@ -123,7 +131,7 @@ export class RestauranteService {
       this.servicio.obtenerPedidosActivos(),
     ]);
     this._menu.set(menu.map(aPlato));
-    this._mesas.set(mesas.map(aMesa));
+    this._numerosMesa.set(mesas.map((m) => m.numero));
     this._pedidos.set(new Map(pedidos.map(aPedido).map((p) => [p.id, p])));
   }
 
@@ -136,9 +144,7 @@ export class RestauranteService {
       else nuevo.set(pedido.id, pedido);
       return nuevo;
     });
-    this._cambios.next(pedido);
-    // La ocupación de las mesas la decide el servidor: se vuelve a pedir.
-    this.servicio.obtenerMesas().then((m) => this._mesas.set(m.map(aMesa)), () => undefined);
+    this._cambios.next(pedido); // la ocupación de las mesas se recalcula sola (ver `mesas`)
   }
 
   // ----------------------------------------------------- operaciones remotas
@@ -206,7 +212,6 @@ async function invocar<T>(llamada: () => PromiseLike<T>): Promise<T> {
 }
 
 const aPlato = (p: Restaurante.Plato): Plato => ({ id: p.id, nombre: p.nombre, precio: p.precio });
-const aMesa = (m: Restaurante.Mesa): Mesa => ({ numero: m.numero, ocupada: m.ocupada });
 const aItem = (i: Restaurante.Item): Item => ({
   nombre: i.nombre,
   cantidad: i.cantidad,

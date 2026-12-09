@@ -46,7 +46,7 @@ def test_boletas_caido_el_pago_se_registra_y_la_boleta_queda_pendiente(servicio,
     docker_api.iniciar("boletas")
     texto = esperar(lambda: servicio.obtenerBoleta(resultado.pagoId), timeout_s=ESPERA_REINTENTO_S,
                     mensaje="que el servidor reintente la boleta")
-    assert f"Pago: {resultado.pagoId}" in texto
+    assert f"Folio: {resultado.pagoId}" in texto
 
 
 def test_boletas_colgado_el_cobro_termina_por_timeout(servicio, boletas_pausado):

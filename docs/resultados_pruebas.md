@@ -6,12 +6,11 @@ Este documento registra solo pruebas que realmente se ejecutaron, con su resulta
 
 | | |
 |---|---|
-| Fecha | 2026-12-08 |
+| Fecha | 2026-12-09 (última ejecución completa) |
 | Anfitrión | Fedora 44 (kernel 7.3.6), SELinux activo |
 | Docker | Engine 29.10.1, Compose 5.8.0 |
-| Comando | `./tests/ejecutar.sh --durations=0` |
-| Duración total | 1 min 20 s (incluye construir imágenes en caché y levantar el proyecto de pruebas) |
-| Resultado | **44 aprobadas, 0 fallidas** (`44 passed in 71.63s`) |
+| Comando | `./tests/ejecutar.sh --durations=12` |
+| Resultado | **51 aprobadas, 0 fallidas** (`51 passed in 93.75s`) |
 
 Las pruebas corren en el contenedor `pruebas` (Python 3.12, pytest 7.4.4, Ice 3.7.10,
 Playwright 1.65.3 con Chromium) contra los servicios reales `servidor`, `boletas`, `web` y `db`
@@ -49,12 +48,13 @@ de un proyecto de compose aparte.
 | `test_cobrar_mesa_paga_todo_y_libera_la_mesa` | Pago total, mesa libre, segundo cobro rechazado | Aprobada |
 | `test_boleta_de_pago_inexistente` | `PedidoInvalido` | Aprobada |
 
-## Servicio de boletas (`tests/test_boletas.py`): 2/2 aprobadas
+## Servicio de boletas (`tests/test_boletas.py`): 3/3 aprobadas
 
 | Prueba | Verifica | Resultado |
 |---|---|---|
-| `test_cobro_entrega_la_boleta` | El cobro devuelve la boleta y queda guardada en el servidor | Aprobada |
-| `test_emitir_no_duplica_boletas_del_mismo_pago` | Llamar dos veces a `emitir` con el mismo `pagoId` devuelve el mismo texto (mismo folio) | Aprobada |
+| `test_cobro_entrega_la_boleta` | El cobro devuelve la boleta, con folio igual al `pagoId`, y queda guardada en el servidor | Aprobada |
+| `test_emitir_no_duplica_boletas_del_mismo_pago` | Llamar dos veces a `emitir` con el mismo `pagoId` devuelve el mismo texto | Aprobada |
+| `test_folio_es_el_pago_y_no_se_repite_tras_reiniciar_boletas` | Folio = `pagoId`; tras reiniciar el contenedor `boletas`, un pago nuevo no repite folio y el mismo pago conserva el suyo | Aprobada |
 
 ## Callbacks y clientes caídos (`tests/test_callbacks.py`): 5/5 aprobadas
 
@@ -81,17 +81,23 @@ Cada prueba usa 8 clientes con conexiones propias que lanzan la petición a la v
 
 | Prueba | Falla simulada | Verifica | Resultado |
 |---|---|---|---|
-| `test_boletas_caido_el_pago_se_registra_y_la_boleta_queda_pendiente` | `boletas` detenido | Pago registrado, boleta pendiente; al iniciar `boletas` el servidor la reintenta y la guarda | Aprobada (9,7 s) |
-| `test_boletas_colgado_el_cobro_termina_por_timeout` | `boletas` pausado | El cobro responde en < 6 s con la boleta pendiente (timeout de 3 s); al reanudar se emite | Aprobada (10,1 s) |
-| `test_reinicio_del_servidor_no_pierde_pedidos_ni_boletas_pendientes` | `servidor` reiniciado | Mismos pedidos activos (id, estado, detalle) y boleta pendiente; después del reinicio la boleta se emite | Aprobada (17,9 s) |
+| `test_boletas_caido_el_pago_se_registra_y_la_boleta_queda_pendiente` | `boletas` detenido | Pago registrado, boleta pendiente; al iniciar `boletas` el servidor la reintenta y la guarda | Aprobada (8,7 s) |
+| `test_boletas_colgado_el_cobro_termina_por_timeout` | `boletas` pausado | El cobro responde en < 6 s con la boleta pendiente (timeout de 3 s); al reanudar se emite | Aprobada (9,6 s) |
+| `test_reinicio_del_servidor_no_pierde_pedidos_ni_boletas_pendientes` | `servidor` reiniciado | Mismos pedidos activos (id, estado, detalle) y boleta pendiente; después del reinicio la boleta se emite | Aprobada (18,8 s) |
 
-## Navegador real (`tests/test_navegador.py`): 3/3 aprobadas
+## Navegador real (`tests/test_navegador.py`): 9/9 aprobadas
 
 | Prueba | Verifica | Resultado |
 |---|---|---|
 | `test_flujo_completo_entre_pantallas` | Garzón envía → Cocina lo ve y avanza → aviso al garzón → Caja ve la cuenta ($19.600), cobra y muestra la boleta | Aprobada |
 | `test_pantalla_se_reconecta_resuscribe_y_recarga` | Al cortar la red, la pantalla muestra "Desconectado"; al volver, "Conectado", muestra el pedido creado durante el corte (recarga) y recibe un pedido nuevo (resuscripción) | Aprobada (6,5 s) |
 | `test_caja_muestra_boleta_pendiente_y_luego_la_boleta` | Con `boletas` detenido la caja muestra "Boleta pendiente"; al volver el servicio la boleta aparece sola | Aprobada (10,2 s) |
+| `test_inicio_muestra_conectado` | La pantalla de inicio muestra la insignia verde "Conectado" | Aprobada |
+| `test_garzon_mesa_resaltada_coincide_con_pedidos_mostrados` | Al cambiar entre mesas 3 → 5 → 3 hay una sola mesa resaltada, es la elegida, el encabezado la nombra y la lista muestra exactamente sus pedidos; un aviso de otra mesa no altera la lista; los botones de mesa no tienen transición de color | Aprobada |
+| `test_garzon_ocupacion_de_mesa_coincide_con_sus_pedidos` | Con la siguiente respuesta del servidor retenida, al llegar el aviso de un pedido nuevo la mesa se marca "ocupada" junto con su pedido en la lista | Aprobada |
+| `test_garzon_reenvio_tras_cambiar_de_mesa_crea_el_pedido_en_la_mesa_nueva` | Se pierde la respuesta de un envío para la mesa 3; el garzón cambia a la mesa 5 y reenvía: el pedido se crea en la 5 y el mensaje dice "mesa 5" | Aprobada (8,6 s) |
+| `test_caja_al_cambiar_de_mesa_no_muestra_la_cuenta_anterior` | Con la cuenta de la mesa 5 retenida, tras pasar de la mesa 3 a la 5 no se ve el total de la 3 y "Cobrar mesa" está deshabilitado; al llegar la cuenta, se muestra $10.900 y se habilita | Aprobada |
+| `test_caja_ignora_la_respuesta_atrasada_de_otra_mesa` | La cuenta de la mesa 3 llega después de elegir la 5: se descarta y sigue mostrándose la cuenta de la mesa 5 | Aprobada |
 
 ## Verificación de que las pruebas detectan errores
 
@@ -102,6 +108,50 @@ luego se restauró el código original.
 |---|---|---|
 | Quitar `FOR UPDATE` en `cobrar_mesa` | `test_cobros_simultaneos_de_la_misma_mesa_generan_un_solo_pago` | Falló, como se esperaba |
 | Notificar de forma síncrona (`pedidoActualizado` en vez de `pedidoActualizadoAsync`) | `test_cliente_colgado_no_bloquea_la_operacion` | Falló, como se esperaba |
+
+## Correcciones del 2026-12-09: cada prueba antes y después
+
+Las pruebas nuevas se ejecutaron primero contra el código **sin corregir**, para confirmar que
+reproducen el problema, y luego contra el código corregido.
+
+| Problema | Prueba | Sin corregir | Corregido |
+|---|---|---|---|
+| Caja: al cambiar de mesa se veía la cuenta anterior con "Cobrar mesa" activo | `test_caja_al_cambiar_de_mesa_no_muestra_la_cuenta_anterior` | Falló: seguía visible el total anterior | Aprobada |
+| Caja: una respuesta atrasada de otra mesa reemplazaba la cuenta | `test_caja_ignora_la_respuesta_atrasada_de_otra_mesa` | Falló: terminó mostrando la cuenta de la mesa 3 | Aprobada |
+| Folios repetidos al reiniciar el servicio Java | `test_folio_es_el_pago_y_no_se_repite_tras_reiniciar_boletas` | Falló: `Folio: 1   Pago: 900101` | Aprobada |
+| Garzón: mesa "libre" con pedidos en la lista si se atrasaba `obtenerMesas` | `test_garzon_ocupacion_de_mesa_coincide_con_sus_pedidos` | Falló: la mesa seguía "libre" | Aprobada |
+| Garzón: reenviar tras cambiar de mesa devolvía el pedido de la mesa anterior | `test_garzon_reenvio_tras_cambiar_de_mesa_crea_el_pedido_en_la_mesa_nueva` | Falló: solo existía el pedido de la mesa 3 | Aprobada |
+| Inicio muestra "Conectado" | `test_inicio_muestra_conectado` | Aprobada (ya funcionaba: la insignia está en la barra común) | Aprobada |
+| Garzón: mesa resaltada y pedidos mostrados | `test_garzon_mesa_resaltada_coincide_con_pedidos_mostrados` | Aprobada (el resaltado en el DOM ya coincidía) | Aprobada |
+
+Sobre la última fila: al regenerar las capturas, una imagen mostró la mesa anterior aún en azul
+junto a los pedidos de la nueva. Se inspeccionó el DOM en ese instante: la clase de resaltado ya
+estaba en la mesa correcta, pero la transición de color de Bootstrap (0,15 s) seguía en curso.
+Se quitó esa transición de los botones de mesa y se agregó a la prueba la comprobación
+`transition-duration: 0s`. Esa comprobación se agregó después de la corrección; no se ejecutó
+contra el CSS anterior.
+
+Las pruebas nuevas de navegador se ejecutaron tres veces seguidas con el mismo resultado
+(7 aprobadas en cada corrida), para descartar que fallen al azar.
+
+## Capturas de pantalla
+
+Regeneradas el 2026-12-09 con el código corregido, sobre una demo con la base de datos vacía,
+en `docs/capturas/`:
+
+| Archivo | Muestra |
+|---|---|
+| `01_inicio.png` | Elección de rol, con "Conectado" |
+| `02_garzon_armando_pedido.png` | Mesa elegida y pedido en armado |
+| `03_cocina_columnas.png` | Pedidos en Pendiente y En preparación |
+| `04_garzon_aviso_listo.png` | Aviso "¡Pedido listo!"; mesa resaltada y lista de la misma mesa |
+| `05_caja_cobro_rechazado.png` | El servidor rechaza cobrar una mesa con pedidos sin terminar |
+| `06_caja_cuenta.png` | Cuenta de la mesa |
+| `07_caja_boleta.png` | Boleta emitida (folio = número de pago) |
+| `08_caja_boleta_pendiente.png` | Servicio de boletas detenido: pago registrado, boleta pendiente |
+| `09_caja_boleta_reintentada.png` | La boleta aparece sola al volver el servicio |
+| `10_cocina_desconectada.png` | Servidor detenido: "Desconectado (reintentando…)" |
+| `11_cocina_reconectada.png` | Reconexión automática con los pedidos intactos |
 
 ## Otras verificaciones ejecutadas
 

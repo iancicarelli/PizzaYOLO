@@ -5,7 +5,7 @@
     <div class="list-group">
       @for (m of mesasOcupadas(); track m.numero) {
         <button type="button" class="list-group-item list-group-item-action mesa-ocupada"
-                [attr.data-mesa]="m.numero"
+                [attr.data-mesa]="m.numero" [disabled]="cobrando()"
                 [class.active]="m.numero === mesaSeleccionada()" (click)="elegirMesa(m.numero)">
           Mesa {{ m.numero }}
         </button>
@@ -40,12 +40,18 @@
           Hay {{ sinTerminar().length }} pedido(s) que cocina aún no termina; no se puede cobrar todavía.
         </div>
       }
+    } @else if (mesaSeleccionada() && !pago() && !error()) {
+      <p class="text-body-secondary" id="cargando-cuenta">Cargando la cuenta de la mesa {{ mesaSeleccionada() }}…</p>
+    } @else if (!mesaSeleccionada()) {
+      <p class="text-body-secondary">Elige una mesa ocupada para ver su cuenta.</p>
+    }
+
+    @if (mesaSeleccionada() && !pago()) {
+      <!-- Deshabilitado hasta que la cuenta mostrada sea la de la mesa elegida. -->
       <button type="button" id="cobrar" class="btn btn-success"
-              [disabled]="cobrando() || !srv.conectado()" (click)="cobrar()">
+              [disabled]="!cuentaVigente() || cobrando() || !srv.conectado()" (click)="cobrar()">
         {{ cobrando() ? 'Cobrando…' : 'Cobrar mesa' }}
       </button>
-    } @else if (!pago()) {
-      <p class="text-body-secondary">Elige una mesa ocupada para ver su cuenta.</p>
     }
 
     @if (pago(); as p) {

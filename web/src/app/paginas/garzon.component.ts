@@ -28,8 +28,10 @@ export class GarzonComponent {
   /** Avisos de pedidos que pasaron a "Listo" mientras esta pantalla estaba abierta. */
   protected readonly avisos = signal<Pedido[]>([]);
 
-  // Se conserva mientras el pedido no se confirme: si el envío falla y se
-  // reintenta, el servidor reconoce el mismo pedido y no lo duplica.
+  // Identifica un pedido con su mesa y sus platos exactos. Se conserva si se
+  // reenvía el mismo borrador (el servidor reconoce el pedido y no lo duplica)
+  // y se renueva cuando el borrador cambia: así un reenvío nunca devuelve un
+  // pedido de otra mesa o con otros platos.
   private solicitudId = this.srv.nuevaSolicitudId();
 
   protected readonly total = computed(() =>
@@ -45,7 +47,10 @@ export class GarzonComponent {
   }
 
   protected elegirMesa(numero: number): void {
-    this.mesaSeleccionada.set(numero);
+    if (numero !== this.mesaSeleccionada()) {
+      this.mesaSeleccionada.set(numero);
+      this.solicitudId = this.srv.nuevaSolicitudId();
+    }
     this.exito.set('');
   }
 
@@ -54,6 +59,7 @@ export class GarzonComponent {
   }
 
   protected cambiarCantidad(plato: Plato, delta: number): void {
+    this.solicitudId = this.srv.nuevaSolicitudId();
     this.borrador.update((lineas) => {
       const existente = lineas.find((l) => l.plato.id === plato.id);
       if (!existente) return delta > 0 ? [...lineas, { plato, cantidad: delta }] : lineas;
@@ -71,7 +77,7 @@ export class GarzonComponent {
     try {
       const items = this.borrador().map((l) => ({ platoId: l.plato.id, cantidad: l.cantidad }));
       const pedido = await this.srv.crearPedido(mesa, items, this.solicitudId);
-      this.exito.set(`Pedido ${pedido.id} enviado a cocina (mesa ${mesa}).`);
+      this.exito.set(`Pedido ${pedido.id} enviado a cocina (mesa ${pedido.numeroMesa}).`);
       this.borrador.set([]);
       this.solicitudId = this.srv.nuevaSolicitudId();
     } catch (e) {

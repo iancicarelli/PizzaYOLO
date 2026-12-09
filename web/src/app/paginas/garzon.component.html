@@ -80,7 +80,8 @@
       <h3 class="h6 mt-4">Pedidos sin pagar de la mesa</h3>
       <ul class="list-group">
         @for (p of pedidosDeMesa(); track p.id) {
-          <li class="list-group-item d-flex justify-content-between">
+          <li class="list-group-item d-flex justify-content-between"
+              [attr.data-pedido]="p.id" [attr.data-pedido-mesa]="p.numeroMesa">
             <span>Pedido {{ p.id }}</span>
             <span class="badge estado-{{ p.estado }}">{{ nombreEstado[p.estado] }}</span>
           </li>

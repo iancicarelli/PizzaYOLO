@@ -11,6 +11,9 @@
 
 .mesa {
   min-width: 4.5rem;
+  /* Sin la transición de color de Bootstrap (0,15 s): al cambiar de mesa, el
+     resaltado cambia en el mismo instante que la lista de pedidos mostrada. */
+  transition: none;
 }
 
 /* Colores de estado de un pedido. */

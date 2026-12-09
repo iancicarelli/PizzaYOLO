@@ -21,14 +21,15 @@ public class FormatoBoleta {
         this.nombreLocal = nombreLocal;
     }
 
-    public String generar(int folio, int pagoId, Cuenta cuenta, LocalDateTime fecha) {
+    /** @param folio número de la boleta (es el pagoId asignado por el servidor). */
+    public String generar(int folio, Cuenta cuenta, LocalDateTime fecha) {
         String linea = "-".repeat(ANCHO) + "\n";
         StringBuilder sb = new StringBuilder();
         sb.append(centrar(nombreLocal)).append('\n');
         sb.append(centrar("BOLETA DE DEMOSTRACIÓN")).append('\n');
         sb.append(centrar("Sin validez tributaria")).append('\n');
         sb.append(linea);
-        sb.append(String.format("Folio: %d   Pago: %d   Mesa: %d%n", folio, pagoId, cuenta.numeroMesa));
+        sb.append(String.format("Folio: %d   Mesa: %d%n", folio, cuenta.numeroMesa));
         sb.append("Fecha: ").append(FECHA.format(fecha)).append('\n');
         sb.append(linea);
         for (Item item : cuenta.detalle) {

@@ -1,0 +1,23 @@
+# Plantilla que la imagen oficial de Nginx procesa al arrancar: reemplaza
+# ${VARIABLES} definidas en el entorno (vienen de .env vía docker-compose).
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # Configuración del navegador que depende de .env, en formato Ice (clave=valor).
+    # El resto de la configuración está en /config/web.cfg (montado desde config/).
+    location = /config/entorno.cfg {
+        default_type text/plain;
+        add_header Cache-Control "no-store";
+        return 200 'Web.PuertoServidor=${SERVIDOR_PUERTO}\n';
+    }
+
+    location = /config/web.cfg {
+        add_header Cache-Control "no-store";
+    }
+
+    # Aplicación de una sola página: toda ruta desconocida carga index.html.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

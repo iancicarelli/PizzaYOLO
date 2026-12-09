@@ -1,0 +1,73 @@
+<div class="row g-3">
+  <!-- Mesas ocupadas -->
+  <section class="col-md-3">
+    <h2 class="h5">Mesas ocupadas</h2>
+    <div class="list-group">
+      @for (m of mesasOcupadas(); track m.numero) {
+        <button type="button" class="list-group-item list-group-item-action mesa-ocupada"
+                [attr.data-mesa]="m.numero"
+                [class.active]="m.numero === mesaSeleccionada()" (click)="elegirMesa(m.numero)">
+          Mesa {{ m.numero }}
+        </button>
+      } @empty {
+        <p class="text-body-secondary">No hay mesas ocupadas.</p>
+      }
+    </div>
+  </section>
+
+  <!-- Cuenta y cobro -->
+  <section class="col-md-5">
+    @if (error()) { <div class="alert alert-danger" role="alert" id="error-caja">{{ error() }}</div> }
+
+    @if (cuenta(); as c) {
+      <h2 class="h5">Cuenta de la mesa {{ c.numeroMesa }}</h2>
+      <table class="table table-sm">
+        <thead><tr><th>Plato</th><th class="text-end">Cant.</th><th class="text-end">Precio</th><th class="text-end">Subtotal</th></tr></thead>
+        <tbody>
+          @for (i of c.detalle; track $index) {
+            <tr>
+              <td>{{ i.nombre }}</td>
+              <td class="text-end">{{ i.cantidad }}</td>
+              <td class="text-end">{{ i.precioUnitario | pesos }}</td>
+              <td class="text-end">{{ i.cantidad * i.precioUnitario | pesos }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot><tr><th colspan="3">Total</th><th class="text-end" id="total-cuenta">{{ c.total | pesos }}</th></tr></tfoot>
+      </table>
+      @if (sinTerminar().length > 0) {
+        <div class="alert alert-warning">
+          Hay {{ sinTerminar().length }} pedido(s) que cocina aún no termina; no se puede cobrar todavía.
+        </div>
+      }
+      <button type="button" id="cobrar" class="btn btn-success"
+              [disabled]="cobrando() || !srv.conectado()" (click)="cobrar()">
+        {{ cobrando() ? 'Cobrando…' : 'Cobrar mesa' }}
+      </button>
+    } @else if (!pago()) {
+      <p class="text-body-secondary">Elige una mesa ocupada para ver su cuenta.</p>
+    }
+
+    @if (pago(); as p) {
+      <div class="alert alert-success" id="pago-registrado">
+        Pago {{ p.pagoId }} registrado por {{ p.total | pesos }}.
+      </div>
+    }
+  </section>
+
+  <!-- Boleta -->
+  <section class="col-md-4">
+    @if (pago(); as p) {
+      <h2 class="h5">Boleta</h2>
+      @if (p.boletaPendiente) {
+        <div class="alert alert-warning" id="boleta-pendiente">
+          Boleta pendiente: el servicio de boletas no respondió. El servidor la reintenta
+          automáticamente y aparecerá aquí cuando esté lista.
+          <button type="button" class="btn btn-sm btn-outline-dark ms-2" (click)="consultarBoleta(p.pagoId)">Consultar ahora</button>
+        </div>
+      } @else {
+        <pre class="border rounded p-3 bg-body-tertiary" id="texto-boleta">{{ p.textoBoleta }}</pre>
+      }
+    }
+  </section>
+</div>

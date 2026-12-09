@@ -1,0 +1,93 @@
+<!-- Avisos de pedidos listos (llegan por callback del servidor) -->
+<div class="avisos" aria-live="polite">
+  @for (p of avisos(); track p) {
+    <div class="alert alert-success alert-dismissible shadow aviso-listo" role="alert">
+      <strong>¡Pedido {{ p.id }} listo!</strong> Mesa {{ p.numeroMesa }}.
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="descartarAviso(p)"></button>
+    </div>
+  }
+</div>
+
+<div class="row g-3">
+  <!-- Mesas -->
+  <section class="col-lg-3">
+    <h2 class="h5">Mesas</h2>
+    <div class="d-flex flex-wrap gap-2">
+      @for (m of srv.mesas(); track m.numero) {
+        <button type="button" class="btn mesa"
+                [attr.data-mesa]="m.numero"
+                [class.btn-primary]="m.numero === mesaSeleccionada()"
+                [class.btn-outline-warning]="m.ocupada && m.numero !== mesaSeleccionada()"
+                [class.btn-outline-secondary]="!m.ocupada && m.numero !== mesaSeleccionada()"
+                (click)="elegirMesa(m.numero)">
+          {{ m.numero }}<br><small>{{ m.ocupada ? 'ocupada' : 'libre' }}</small>
+        </button>
+      }
+    </div>
+  </section>
+
+  <!-- Menú -->
+  <section class="col-lg-4">
+    <h2 class="h5">Menú</h2>
+    <ul class="list-group">
+      @for (plato of srv.menu(); track plato.id) {
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <span>{{ plato.nombre }} <small class="text-body-secondary">{{ plato.precio | pesos }}</small></span>
+          <button type="button" class="btn btn-sm btn-outline-primary agregar"
+                  [attr.data-plato]="plato.id" (click)="agregar(plato)">Agregar</button>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <!-- Pedido en armado -->
+  <section class="col-lg-5">
+    <h2 class="h5">
+      Nuevo pedido
+      @if (mesaSeleccionada(); as mesa) { — mesa {{ mesa }} } @else { <small class="text-body-secondary">(elige una mesa)</small> }
+    </h2>
+    @if (borrador().length === 0) {
+      <p class="text-body-secondary">Agrega platos desde el menú.</p>
+    } @else {
+      <table class="table table-sm align-middle">
+        <tbody>
+          @for (linea of borrador(); track linea.plato.id) {
+            <tr>
+              <td>{{ linea.plato.nombre }}</td>
+              <td class="text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cambiarCantidad(linea.plato, -1)">−</button>
+                <span class="mx-2">{{ linea.cantidad }}</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cambiarCantidad(linea.plato, 1)">+</button>
+              </td>
+              <td class="text-end">{{ linea.cantidad * linea.plato.precio | pesos }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr><th colspan="2">Total</th><th class="text-end">{{ total() | pesos }}</th></tr>
+        </tfoot>
+      </table>
+    }
+    <button type="button" id="enviar-pedido" class="btn btn-success"
+            [disabled]="!mesaSeleccionada() || borrador().length === 0 || enviando() || !srv.conectado()"
+            (click)="enviar()">
+      {{ enviando() ? 'Enviando…' : 'Enviar a cocina' }}
+    </button>
+    @if (error()) { <div class="alert alert-danger mt-2" role="alert">{{ error() }}</div> }
+    @if (exito()) { <div class="alert alert-info mt-2" id="pedido-enviado">{{ exito() }}</div> }
+
+    @if (mesaSeleccionada()) {
+      <h3 class="h6 mt-4">Pedidos sin pagar de la mesa</h3>
+      <ul class="list-group">
+        @for (p of pedidosDeMesa(); track p.id) {
+          <li class="list-group-item d-flex justify-content-between">
+            <span>Pedido {{ p.id }}</span>
+            <span class="badge estado-{{ p.estado }}">{{ nombreEstado[p.estado] }}</span>
+          </li>
+        } @empty {
+          <li class="list-group-item text-body-secondary">Sin pedidos.</li>
+        }
+      </ul>
+    }
+  </section>
+</div>

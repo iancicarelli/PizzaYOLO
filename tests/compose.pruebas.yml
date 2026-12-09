@@ -1,0 +1,32 @@
+# Se combina con docker-compose.yml para ejecutar las pruebas (ver tests/ejecutar.sh).
+services:
+  # En pruebas no se publican puertos al equipo: todo ocurre en la red de Docker.
+  servidor:
+    ports: !reset []
+  web:
+    ports: !reset []
+
+  pruebas:
+    build: { context: ., dockerfile: tests/Dockerfile }
+    environment:
+      SERVIDOR_PUERTO: ${SERVIDOR_PUERTO}
+      BOLETAS_PUERTO: ${BOLETAS_PUERTO}
+      # Acceso directo a la base solo para dejarla limpia antes de cada prueba.
+      PGHOST: db
+      PGPORT: ${DB_PUERTO}
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Nombre del proyecto de compose, para ubicar los contenedores a detener.
+      PROYECTO_COMPOSE: restaurante-pruebas
+    volumes:
+      # Las pruebas de fallas detienen y reinician contenedores con la API de Docker.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # El socket de Docker no se puede reetiquetar con :Z; se desactiva SELinux
+    # solo para este contenedor de pruebas.
+    security_opt:
+      - label=disable
+    depends_on:
+      servidor: { condition: service_started }
+      boletas: { condition: service_started }
+      web: { condition: service_started }

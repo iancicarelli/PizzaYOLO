@@ -1,0 +1,72 @@
+# Levanta todo el sistema: docker compose up --build
+# Puertos, credenciales y direcciones se leen de .env.
+name: restaurante
+
+services:
+  db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - datos-db:/var/lib/postgresql/data
+      # Esquema y datos iniciales. :Z reetiqueta los archivos para SELinux (Fedora).
+      - ./db:/docker-entrypoint-initdb.d:ro,Z
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  servidor:
+    build: { context: ., dockerfile: servidor/Dockerfile }
+    command:
+      - python3
+      - main.py
+      - --Ice.Config=/config/servidor.cfg
+      - --Servidor.Endpoints=ws -h 0.0.0.0 -p ${SERVIDOR_PUERTO}
+      - --Boletas.Proxy=ServicioBoletas:tcp -h boletas -p ${BOLETAS_PUERTO}
+    environment:
+      # Variables estándar de PostgreSQL: psycopg las usa para conectarse.
+      PGHOST: db
+      PGPORT: ${DB_PUERTO}
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # :z (minúscula) porque config/ también lo usa el contenedor de boletas.
+      - ./config:/config:ro,z
+    ports:
+      - "${SERVIDOR_PUERTO}:${SERVIDOR_PUERTO}"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: on-failure
+
+  boletas:
+    build: { context: ., dockerfile: boletas/Dockerfile }
+    command:
+      - java
+      - -jar
+      - boletas.jar
+      - --Ice.Config=/config/boletas.cfg
+      - --Boletas.Endpoints=tcp -h 0.0.0.0 -p ${BOLETAS_PUERTO}
+    environment:
+      TZ: ${ZONA_HORARIA}
+    volumes:
+      - ./config:/config:ro,z
+    # Sin "ports": solo el servidor lo usa, dentro de la red de Docker.
+    restart: on-failure
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    environment:
+      # Nginx lo publica en /config/entorno.cfg (ver web/nginx/default.conf.template).
+      SERVIDOR_PUERTO: ${SERVIDOR_PUERTO}
+    volumes:
+      - ./config/web.cfg:/usr/share/nginx/html/config/web.cfg:ro,z
+    ports:
+      - "${WEB_PUERTO}:80"
+
+volumes:
+  datos-db:

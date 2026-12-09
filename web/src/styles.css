@@ -1,0 +1,19 @@
+/* Estilos propios; el resto es Bootstrap (cargado desde angular.json). */
+
+/* Avisos de pedido listo, flotando sobre la pantalla del garzón. */
+.avisos {
+  position: fixed;
+  top: 4.5rem;
+  right: 1rem;
+  z-index: 1050;
+  width: 22rem;
+}
+
+.mesa {
+  min-width: 4.5rem;
+}
+
+/* Colores de estado de un pedido. */
+.estado-Pendiente { background-color: var(--bs-secondary); }
+.estado-EnPreparacion { background-color: var(--bs-warning); color: var(--bs-dark); }
+.estado-Listo { background-color: var(--bs-success); }

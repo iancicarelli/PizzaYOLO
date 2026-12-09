@@ -1,0 +1,11 @@
+# Código generado por los compiladores Slice (se crea al construir las imágenes)
+web/src/generado/
+servidor/generado/
+boletas/generado/
+# Dependencias y artefactos de construcción
+node_modules/
+web/dist/
+web/.angular/
+boletas/target/
+__pycache__/
+.pytest_cache/
